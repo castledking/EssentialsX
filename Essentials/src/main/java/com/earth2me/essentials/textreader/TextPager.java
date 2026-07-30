@@ -2,12 +2,17 @@ package com.earth2me.essentials.textreader;
 
 import com.earth2me.essentials.CommandSource;
 import com.earth2me.essentials.I18n;
+import com.earth2me.essentials.adventure.AdventureFacet;
+import com.earth2me.essentials.adventure.AdventureUtil;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 public class TextPager {
+    private static final String TAG_START = "<";
+    private static final String ESCAPED_TAG_START = "\\<";
+
     private final transient IText text;
     private final transient boolean onePage;
 
@@ -85,7 +90,7 @@ public class TextPager {
                     sender.sendTl("infoPages", page, pages, content);
                 }
                 for (int i = start; i < end && i < start + (onePage ? 20 : 9); i++) {
-                    sender.sendMessage("§r" + lines.get(i));
+                    sendLine(sender, lines.get(i));
                 }
                 if (!onePage && page < pages && commandName != null) {
                     sender.sendTl("readNextPage", commandName, page + 1);
@@ -133,10 +138,36 @@ public class TextPager {
             sender.sendTl("infoChapterPages", content, page, pages);
         }
         for (int i = start; i < chapterend && i < start + (onePage ? 20 : 9); i++) {
-            sender.sendMessage("§r" + lines.get(i));
+            sendLine(sender, lines.get(i));
         }
         if (!onePage && page < pages && commandName != null) {
             sender.sendTl("readNextPage", commandName, pageStr + " " + (page + 1));
         }
+    }
+
+    /**
+     * Sends a single line of a text file to the given sender.
+     * <p>
+     * Text file lines are legacy formatted, so they are converted to MiniMessage before being sent. That conversion
+     * escapes every tag in the line, which is what we want for lines that don't use MiniMessage themselves - it keeps
+     * text such as "&lt;3" rendering as written. Lines which do contain MiniMessage tags have those tags unescaped
+     * again, so text files can use click and hover events alongside legacy colour codes.
+     */
+    private void sendLine(final CommandSource sender, final String line) {
+        final AdventureFacet facet = AdventureUtil.getAdventureFacet();
+        final String content = line.isEmpty() ? " " : line;
+        String miniMessage = facet.legacyToMini(content);
+        if (hasMiniMessageTags(facet, content)) {
+            miniMessage = miniMessage.replace(ESCAPED_TAG_START, TAG_START);
+        }
+        sender.sendComponent(facet.deserializeMiniMessage(miniMessage));
+    }
+
+    /**
+     * Checks whether the given line contains any tag which MiniMessage would parse. Tags which MiniMessage doesn't
+     * know about, such as placeholders left behind by other plugins, are not counted.
+     */
+    private boolean hasMiniMessageTags(final AdventureFacet facet, final String content) {
+        return content.indexOf('<') != -1 && !facet.stripTags(content).equals(content);
     }
 }
